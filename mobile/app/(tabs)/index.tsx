@@ -16,6 +16,7 @@ import {
   acordarServidores,
   apagarConversa,
   conversar,
+  getPerfil,
   listarConversas,
   novaConversa,
   salvarConversa,
@@ -32,6 +33,8 @@ export default function CoachScreen() {
   const [historicoAberto, setHistoricoAberto] = useState(false);
   const [nome, setNome] = useState<string | null>(null);
   const [volts, setVolts] = useState(0);
+  // O Coach pergunta o que falta no perfil; o aviso leva a pessoa a preencher uma vez só
+  const [perfilIncompleto, setPerfilIncompleto] = useState(false);
   const [input, setInput] = useState("");
   const [enviando, setEnviando] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
@@ -51,6 +54,9 @@ export default function CoachScreen() {
       // O app pode ter ficado em segundo plano tempo bastante para o Render dormir de novo
       acordarServidores();
       getLogs().then((logs) => setVolts(voltagem(logs)));
+      getPerfil()
+        .then((p) => setPerfilIncompleto(!p.objetivo || !p.nivel || !p.vezes_por_semana || !p.tempo))
+        .catch(() => {});
     }, []),
   );
 
@@ -132,6 +138,15 @@ export default function CoachScreen() {
           showsVerticalScrollIndicator={false}
         >
           <Balao papel="ia" texto={saudacao} />
+          {conversa.mensagens.length === 0 && perfilIncompleto && (
+            <Pressable accessibilityRole="button" onPress={() => router.push("/perfil")} style={styles.perfilAviso}>
+              <MaterialIcons name="person-outline" size={20} color={brand.cyan} />
+              <Text style={styles.perfilAvisoTexto}>
+                Preencha seu perfil (objetivo, nível, dias e tempo) e eu monto o treino sem precisar perguntar.
+              </Text>
+              <MaterialIcons name="chevron-right" size={20} color={brand.cyan} />
+            </Pressable>
+          )}
           {conversa.mensagens.length === 0 && (
             <View style={styles.chips}>
               {SUGESTOES.map((sugestao) => (
@@ -254,6 +269,8 @@ const styles = StyleSheet.create({
   abrir: { alignItems: "center", alignSelf: "flex-start", backgroundColor: brand.lime, borderRadius: radius.sm, flexDirection: "row", gap: 6, marginTop: 10, paddingHorizontal: 12, paddingVertical: 8 },
   abrirTexto: { color: brand.onLime, fontFamily: font.displayMedium, fontSize: 13 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  perfilAviso: { alignItems: "center", backgroundColor: brand.cyanSoft, borderColor: brand.cyan, borderRadius: radius.md, borderWidth: 1, flexDirection: "row", gap: 10, padding: 12 },
+  perfilAvisoTexto: { color: brand.text, flex: 1, fontSize: 13.5, lineHeight: 19 },
   chip: { borderColor: brand.cyan, borderRadius: 999, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 8 },
   chipText: { color: brand.text, fontFamily: font.displayMedium, fontSize: 13 },
   composer: { alignItems: "flex-end", backgroundColor: brand.surface, borderColor: brand.borderStrong, borderRadius: radius.md, borderWidth: 1, flexDirection: "row", gap: 8, marginBottom: 10, padding: 6 },

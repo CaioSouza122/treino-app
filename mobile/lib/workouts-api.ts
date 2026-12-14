@@ -93,6 +93,34 @@ export function acordarServidores(): void {
   apiCall("/acordar").catch(() => {});
 }
 
+/** Apaga um plano salvo da conta logada. */
+export async function excluirTreino(id: string): Promise<void> {
+  await apiCall(`/treinos/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export type Nivel = "iniciante" | "intermediario" | "avancado";
+
+/** Perfil de treino guardado na conta; o Coach IA usa estes dados em toda conversa. */
+export type Perfil = {
+  idade: number | null;
+  peso: number | null;
+  altura: number | null;
+  objetivo: string | null;
+  nivel: Nivel | null;
+  vezes_por_semana: number | null;
+  tempo: number | null;
+  preferencias: string | null;
+  limitacoes: string | null;
+};
+
+export async function getPerfil(): Promise<Perfil> {
+  return apiCall<Perfil>("/perfil");
+}
+
+export async function salvarPerfil(perfil: Perfil): Promise<Perfil> {
+  return apiCall<Perfil>("/perfil", { method: "PUT", body: JSON.stringify(perfil) });
+}
+
 /** Histórico da conta logada (o backend identifica o usuário pelo token). */
 export async function getWorkoutHistory(): Promise<Workout[]> {
   return apiCall<Workout[]>("/historico");

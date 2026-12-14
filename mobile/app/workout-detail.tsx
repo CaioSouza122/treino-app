@@ -1,5 +1,5 @@
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
@@ -13,10 +13,13 @@ import { preferencias } from "@/lib/preferences";
 import { parseSession, type Exercise, type Session } from "@/lib/parse-workout";
 import { liberarTela, manterTelaAcesa } from "@/lib/tela-acesa";
 import { dayKey, getLogs, lastLoadBefore, logId, removeLog, upsertLog, type ProgressLog } from "@/lib/progress";
-import { getWorkoutHistory, type Workout } from "@/lib/workouts-api";
+import { excluirTreino, getWorkoutHistory, type Workout } from "@/lib/workouts-api";
 
 export default function WorkoutDetailScreen() {
   const params = useLocalSearchParams<{ workoutId?: string }>();
+  const router = useRouter();
+  const [confirmarExclusao, setConfirmarExclusao] = useState(false);
+  const [excluindo, setExcluindo] = useState(false);
   const [workout, setWorkout] = useState<Workout | null>(null);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [logs, setLogs] = useState<ProgressLog[]>([]);
@@ -119,6 +122,18 @@ export default function WorkoutDetailScreen() {
     haptic.light();
   }
 
+  async function excluir() {
+    if (!workout) return;
+    setExcluindo(true);
+    try {
+      await excluirTreino(workout.id);
+      router.back();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível excluir o plano.");
+      setExcluindo(false);
+    }
+  }
+
   function continueWorkout() {
     if (!workout) return;
     const pending = sessions.find((session) =>
@@ -203,6 +218,26 @@ export default function WorkoutDetailScreen() {
                 />
               ))}
             </SessionCard>
+          )}
+
+          {/* Excluir pede confirmação aqui mesmo: o Alert nativo não aparece na versão web */}
+          {confirmarExclusao ? (
+            <View style={styles.excluirCaixa}>
+              <Text style={styles.excluirTexto}>Excluir este plano? O histórico de cargas do aparelho continua.</Text>
+              <View style={styles.excluirBotoes}>
+                <Pressable accessibilityRole="button" onPress={() => setConfirmarExclusao(false)} style={styles.excluirCancelar}>
+                  <Text style={styles.excluirCancelarTexto}>Cancelar</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" disabled={excluindo} onPress={excluir} style={styles.excluirConfirmar}>
+                  <Text style={styles.excluirConfirmarTexto}>{excluindo ? "Excluindo…" : "Excluir plano"}</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : (
+            <Pressable accessibilityRole="button" onPress={() => setConfirmarExclusao(true)} style={styles.excluirLink}>
+              <MaterialIcons name="delete-outline" size={18} color={brand.muted} />
+              <Text style={styles.excluirLinkTexto}>Excluir plano</Text>
+            </Pressable>
           )}
         </ScrollView>
 
@@ -366,4 +401,13 @@ const styles = StyleSheet.create({
   loadUnit: { ...type.label, fontSize: 10 },
   start: { marginBottom: 6, marginTop: 4 },
   pressed: { opacity: 0.8 },
+  excluirLink: { alignItems: "center", alignSelf: "center", flexDirection: "row", gap: 6, paddingVertical: 10 },
+  excluirLinkTexto: { ...type.caption, fontSize: 13.5 },
+  excluirCaixa: { borderColor: brand.danger, borderRadius: radius.md, borderWidth: 1, gap: 12, padding: 14 },
+  excluirTexto: { color: brand.text, fontSize: 14, lineHeight: 20 },
+  excluirBotoes: { flexDirection: "row", gap: 8, justifyContent: "flex-end" },
+  excluirCancelar: { borderColor: brand.borderStrong, borderRadius: radius.sm, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 9 },
+  excluirCancelarTexto: { color: brand.text, fontFamily: font.displayMedium, fontSize: 13 },
+  excluirConfirmar: { backgroundColor: brand.danger, borderRadius: radius.sm, paddingHorizontal: 14, paddingVertical: 9 },
+  excluirConfirmarTexto: { color: brand.background, fontFamily: font.displayMedium, fontSize: 13 },
 });
