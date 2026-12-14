@@ -1,7 +1,29 @@
 from datetime import UTC, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_serializer
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
+
+
+class Perfil(BaseModel):
+    """Dados físicos e preferências do aluno. Tudo opcional: o Coach pergunta o que faltar."""
+
+    # Campo desconhecido é recusado: o app nunca manda, e aceitar esconderia erros de digitação
+    model_config = ConfigDict(extra="forbid", from_attributes=True, str_strip_whitespace=True)
+
+    idade: int | None = Field(default=None, ge=10, le=100)
+    peso: float | None = Field(default=None, ge=20, le=400)  # kg
+    altura: float | None = Field(default=None, ge=100, le=250)  # cm
+    objetivo: str | None = Field(default=None, max_length=120)
+    nivel: Literal["iniciante", "intermediario", "avancado"] | None = None
+    vezes_por_semana: int | None = Field(default=None, ge=1, le=7)
+    tempo: int | None = Field(default=None, ge=10, le=300)  # minutos por sessão
+    preferencias: str | None = Field(default=None, max_length=500)
+    limitacoes: str | None = Field(default=None, max_length=500)
+
+    @field_validator("objetivo", "preferencias", "limitacoes")
+    @classmethod
+    def vazio_vira_nulo(cls, valor: str | None) -> str | None:
+        return valor or None
 
 
 class Mensagem(BaseModel):

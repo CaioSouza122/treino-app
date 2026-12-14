@@ -26,7 +26,7 @@ async def test_resposta_com_plano_salva_o_treino():
 
 @pytest.mark.asyncio
 async def test_conversa_sem_plano_nao_salva(monkeypatch):
-    async def conversar(mensagens):
+    async def conversar(mensagens, perfil=None):
         return "Beba 2 a 3 litros de água por dia."
 
     monkeypatch.setattr(treino_routes, "conversar", conversar)
@@ -39,7 +39,7 @@ async def test_conversa_sem_plano_nao_salva(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_ia_fora_do_ar_responde_503_com_mensagem_clara(monkeypatch):
-    async def conversar(mensagens):
+    async def conversar(mensagens, perfil=None):
         raise ia.IAIndisponivel("gemini_http_503")
 
     monkeypatch.setattr(treino_routes, "conversar", conversar)
@@ -53,7 +53,7 @@ async def test_ia_fora_do_ar_responde_503_com_mensagem_clara(monkeypatch):
 async def test_saudacao_do_app_nao_vai_para_o_gemini(monkeypatch):
     recebidas = []
 
-    async def conversar(mensagens):
+    async def conversar(mensagens, perfil=None):
         recebidas.extend(mensagens)
         return "Oi!"
 

@@ -48,7 +48,7 @@ CHAT = {"mensagens": [{"papel": "usuario", "texto": "Monta um treino pra mim"}]}
 def ia_falsa(monkeypatch):
     """Nenhum teste chama o Google: o Coach responde PLANO."""
 
-    async def conversar(mensagens):
+    async def conversar(mensagens, perfil=None):
         return PLANO
 
     monkeypatch.setattr(treino_routes, "conversar", conversar)

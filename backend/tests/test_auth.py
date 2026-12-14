@@ -15,8 +15,8 @@ def test_hash_de_senha_confere_e_nao_guarda_a_senha():
 
 
 def test_token_valido_e_token_adulterado():
-    token = criar_token("conta-1")
-    assert ler_token(token) == "conta-1"
+    token = criar_token("conta-1", 2)
+    assert ler_token(token) == ("conta-1", 2)
     assert ler_token(token[:-2] + "xx") is None
     assert ler_token("lixo") is None
 

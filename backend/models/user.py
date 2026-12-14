@@ -20,8 +20,11 @@ class User(Base):
     idade = Column(Integer)
     vezes_por_semana = Column(Integer)
     objetivo = Column(String)
-    nivel = Column(String, default="intermediario")
-    tempo = Column(Integer, default=30)
+    nivel = Column(String)
+    tempo = Column(Integer)
+    # Texto livre do aluno, usado pelo Coach IA (ex.: "treino em casa", "dor no joelho")
+    preferencias = Column(String(500))
+    limitacoes = Column(String(500))
     created_at = Column(DateTime, default=datetime.utcnow)
 
     # Relacionamento
@@ -66,4 +69,6 @@ class Conta(Base):
     email = Column(String(255), nullable=False, unique=True, index=True)
     nome = Column(String(80), nullable=False)
     senha_hash = Column(String(255), nullable=False)
+    # Sobe a cada troca de senha: tokens emitidos antes deixam de valer
+    sessao_versao = Column(Integer, nullable=False, default=0, server_default="0")
     created_at = Column(DateTime, default=datetime.utcnow)

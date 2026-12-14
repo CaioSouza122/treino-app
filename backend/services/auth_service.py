@@ -42,17 +42,17 @@ def verificar_senha(senha: str, senha_hash: str) -> bool:
     return hmac.compare_digest(chave, base64.b64decode(chave_b64))
 
 
-def criar_token(conta_id: str) -> str:
+def criar_token(conta_id: str, versao: int = 0) -> str:
     agora = datetime.now(UTC)
-    payload = {"sub": conta_id, "iat": agora, "exp": agora + VALIDADE_TOKEN}
+    payload = {"sub": conta_id, "v": versao, "iat": agora, "exp": agora + VALIDADE_TOKEN}
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITMO)
 
 
-def ler_token(token: str) -> str | None:
-    """Devolve o id da conta, ou None se o token for inválido ou estiver vencido."""
+def ler_token(token: str) -> tuple[str, int] | None:
+    """Devolve (id da conta, versão da sessão), ou None se o token for inválido ou vencido."""
     try:
         payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITMO])
     except jwt.PyJWTError:
         return None
-    sub = payload.get("sub")
-    return sub if isinstance(sub, str) else None
+    sub, versao = payload.get("sub"), payload.get("v", 0)  # tokens antigos não têm "v"
+    return (sub, versao) if isinstance(sub, str) and isinstance(versao, int) else None
