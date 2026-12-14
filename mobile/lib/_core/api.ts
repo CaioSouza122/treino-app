@@ -22,10 +22,6 @@ function extractErrorMessage(body: any): string | null {
   return body.erro || body.error || body.mensagem || body.message || null;
 }
 
-export async function apiCall<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  return (await apiRequest<T>(endpoint, options)).data;
-}
-
 // Falha de rede antes de a requisição sair (ex.: "Unable to resolve host" quando o celular
 // troca de Wi-Fi para dados): o servidor não recebeu nada, então repetir é seguro.
 const TENTATIVAS_DE_REDE = 3;
@@ -33,11 +29,7 @@ const PAUSA_REDE_MS = 3_000;
 
 class SemRede extends Error {}
 
-/** Como apiCall, mas devolve também os cabeçalhos da resposta. */
-export async function apiRequest<T>(
-  endpoint: string,
-  options: RequestInit = {},
-): Promise<{ data: T; headers: Headers }> {
+export async function apiCall<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   for (let tentativa = 1; ; tentativa++) {
     try {
       return await requisitar<T>(endpoint, options);
@@ -48,7 +40,7 @@ export async function apiRequest<T>(
   }
 }
 
-async function requisitar<T>(endpoint: string, options: RequestInit): Promise<{ data: T; headers: Headers }> {
+async function requisitar<T>(endpoint: string, options: RequestInit): Promise<T> {
   const baseUrl = getApiBaseUrl();
   const url = `${baseUrl}${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`;
 
@@ -96,7 +88,7 @@ async function requisitar<T>(endpoint: string, options: RequestInit): Promise<{ 
       }
       throw new Error(message || `Erro ${response.status} ao chamar a API.`);
     }
-    return { data: (text ? JSON.parse(text) : {}) as T, headers: response.headers };
+    return (text ? JSON.parse(text) : {}) as T;
   } catch (error) {
     if (controller.signal.aborted) {
       throw new Error("O servidor demorou demais para responder. Tente novamente.");

@@ -44,6 +44,7 @@ App (Expo) ──POST /chat──▶ Backend FastAPI ──▶ Google Gemini
 | Funcionalidade | Status |
 |---|---|
 | 💬 Chat com o Coach IA (treino e saúde, outros assuntos recusados) | ✅ |
+| 👤 Perfil de treino (corpo, objetivo, nível, rotina, preferências e limitações) usado pelo Coach | ✅ |
 | 🏋️ Plano montado no chat salvo na aba Treinos | ✅ |
 | ✅ Checklist de exercícios e registro de carga | ✅ |
 | 🔐 Login com e-mail e senha (cadastro, sessão de 30 dias, sair) | ✅ |
@@ -156,15 +157,18 @@ make docker-up                   # backend com hot-reload + Postgres local
 | `POST` | `/auth/login` | — | `{email, senha}` → `{token, usuario}`; dados errados → `401` |
 | `GET` | `/auth/me` | ✔ | Dados da conta logada |
 | `PATCH` | `/auth/me` | ✔ | `{nome}` → altera o nome |
-| `POST` | `/auth/senha` | ✔ | `{senha_atual, nova_senha}` → `204`; senha atual errada → `400` |
+| `POST` | `/auth/senha` | ✔ | `{senha_atual, nova_senha}` → `{token, usuario}`; derruba as sessões dos outros aparelhos; senha atual errada → `400` |
 | `DELETE` | `/auth/conta` | ✔ | `{senha}` → `204`; apaga a conta e todo o histórico |
 | `POST` | `/chat` | ✔ | Conversa com o Coach IA; se a resposta traz um plano, ele é salvo no histórico |
 | `GET` | `/historico` | ✔ | 50 treinos mais recentes da conta |
+| `DELETE` | `/treinos/{id}` | ✔ | Apaga um plano da conta → `204`; plano de outra conta → `404` |
+| `GET` | `/perfil` | ✔ | Perfil de treino da conta (campos vazios quando não preenchido) |
+| `PUT` | `/perfil` | ✔ | Grava o perfil: idade 10–100, peso 20–400 kg, altura 100–250 cm, objetivo, nível (`iniciante`/`intermediario`/`avancado`), 1–7 dias, 10–300 min, preferências e limitações (até 500 caracteres) |
 
 As rotas com login exigem o cabeçalho `Authorization: Bearer <token>`. O token vale 30 dias;
 vencido ou inválido, a resposta é `401` e o app volta para a tela de login.
 Senhas têm no mínimo 8 caracteres e são guardadas só como hash `scrypt` com sal. O login responde
-igual para senha errada e e-mail inexistente, e aceita no máximo 10 tentativas por minuto por IP.
+igual para senha errada e e-mail inexistente, e aceita no máximo 10 tentativas por minuto por e-mail.
 
 `POST /chat`:
 
@@ -216,15 +220,13 @@ API_Treino caso os dois usem o mesmo banco Neon.
 
 ## Limitações conhecidas
 
-- **Login:** só e-mail e senha. Google, Apple e "esqueci a senha" aparecem como "em breve" — exigem
-  credenciais dos provedores e um serviço de envio de e-mail. O e-mail não é confirmado no cadastro.
-- **Dados no aparelho:** perfil, checklist e cargas ficam no aparelho (não sincronizam entre
-  aparelhos) e são apagados ao sair da conta.
-- **Coach IA:** o chat pergunta o objetivo (atalhos ou texto livre, enviado à IA como foi escrito);
-  ainda não é uma conversa aberta com a IA.
-- **NativeWind:** instalado, mas o `global.css` não é importado. As telas usam `StyleSheet`.
-- **Limites de geração em memória:** valem por instância. Com mais de uma instância no Render,
-  é preciso movê-los para um armazenamento compartilhado (Redis).
+- **Login:** só e-mail e senha; não há "esqueci a senha" nem confirmação de e-mail no cadastro.
+- **Dados no aparelho:** checklist, cargas, Voltagem e conversas do chat ficam no aparelho e são
+  apagados ao sair da conta. Perfil e planos ficam no servidor.
+- **Limite de tentativas em memória:** login (por e-mail), chat (por conta) e cadastro (por IP)
+  são contados no processo do backend. Serve para uma instância; com várias, mover para Redis.
+- **Dependências do Expo:** o `npm audit` ainda aponta alertas em pacotes indiretos que só saem
+  atualizando o SDK do Expo (`expo-router` → `query-string`, `react-native-svg` → `css-select`).
 
 ---
 
@@ -234,6 +236,12 @@ API_Treino caso os dois usem o mesmo banco Neon.
 - Conexão com o Neon por TLS com certificado verificado.
 - Entradas validadas com Pydantic; banco acessado só pelo ORM.
 - CORS restrito às origens configuradas; respostas de erro sem detalhes internos.
+- Cada rota com login filtra pela conta do token: perfil, planos e exclusão nunca alcançam dados
+  de outra conta (plano alheio responde `404`).
+- Trocar a senha derruba as sessões abertas em outros aparelhos (versão da sessão no token).
+- O Coach recebe o perfil como dados: texto livre do aluno vai em uma linha, entre aspas, para não
+  virar instrução para a IA. A chave do Gemini vai no cabeçalho, nunca na URL nem no log.
+- Logs de erro do banco registram só o tipo do erro, sem os valores gravados.
 
 ---
 

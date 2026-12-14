@@ -39,7 +39,7 @@ async def test_trocar_senha_exige_a_senha_atual():
         )
     # 400 e não 401: um 401 faria o app encerrar a sessão por causa de um erro de digitação
     assert errada.status_code == 400
-    assert certa.status_code == 204
+    assert certa.status_code == 200  # devolve o token novo deste aparelho
     assert login_antigo.status_code == 401
     assert login_novo.status_code == 200
 

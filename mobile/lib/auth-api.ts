@@ -25,11 +25,13 @@ export async function atualizarNome(nome: string): Promise<Usuario> {
   return usuario;
 }
 
+/** Troca a senha. As sessões dos outros aparelhos caem; este recebe um token novo. */
 export async function trocarSenha(senhaAtual: string, novaSenha: string): Promise<void> {
-  await apiCall<void>("/auth/senha", {
+  const sessao = await apiCall<Sessao>("/auth/senha", {
     method: "POST",
     body: JSON.stringify({ senha_atual: senhaAtual, nova_senha: novaSenha }),
   });
+  await salvarSessao(sessao.token, sessao.usuario);
 }
 
 /** Apaga a conta no servidor e encerra a sessão neste aparelho. */

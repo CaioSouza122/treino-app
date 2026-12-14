@@ -1,3 +1,5 @@
+import asyncio
+
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
@@ -31,7 +33,7 @@ _HASH_FALSO = gerar_hash_senha("senha-que-nao-existe")
 
 def _sessao(conta: Conta) -> SessaoResponse:
     return SessaoResponse(
-        token=criar_token(conta.id),
+        token=criar_token(conta.id, conta.sessao_versao or 0),
         usuario=UsuarioResponse(id=conta.id, nome=conta.nome, email=conta.email),
     )
 
@@ -41,9 +43,10 @@ async def conta_atual(
 ) -> Conta:
     """Dependência das rotas protegidas: exige 'Authorization: Bearer <token>' válido."""
     esquema, _, token = (authorization or "").partition(" ")
-    conta_id = ler_token(token) if esquema.lower() == "bearer" and token else None
-    conta = await db.get(Conta, conta_id) if conta_id else None
-    if not conta:
+    lido = ler_token(token) if esquema.lower() == "bearer" and token else None
+    conta = await db.get(Conta, lido[0]) if lido else None
+    # Versão diferente: a senha foi trocada depois que este token foi emitido
+    if not conta or lido[1] != (conta.sessao_versao or 0):
         raise HTTPException(
             status_code=401,
             detail="Sessão expirada. Entre novamente.",
@@ -55,7 +58,8 @@ async def conta_atual(
 @router.post("/cadastro", response_model=SessaoResponse, status_code=201)
 async def cadastrar(dados: CadastroRequest, request: Request, db: AsyncSession = Depends(get_db)):
     limite_auth(request)
-    conta = Conta(email=dados.email, nome=dados.nome, senha_hash=gerar_hash_senha(dados.senha))
+    senha_hash = await asyncio.to_thread(gerar_hash_senha, dados.senha)
+    conta = Conta(email=dados.email, nome=dados.nome, senha_hash=senha_hash)
     db.add(conta)
     try:
         await db.commit()
@@ -69,10 +73,14 @@ async def cadastrar(dados: CadastroRequest, request: Request, db: AsyncSession =
 
 @router.post("/login", response_model=SessaoResponse)
 async def entrar(dados: LoginRequest, request: Request, db: AsyncSession = Depends(get_db)):
-    limite_auth(request)
+    # Por e-mail, não por IP: no Render todos os pedidos chegam pelo IP do proxy, e um limite
+    # por IP travava o login de todo mundo depois de 10 tentativas de uma pessoa só
+    limite_auth(request, chave=f"login:{dados.email}")
     resultado = await db.execute(select(Conta).where(Conta.email == dados.email))
     conta = resultado.scalar_one_or_none()
-    senha_ok = verificar_senha(dados.senha, conta.senha_hash if conta else _HASH_FALSO)
+    senha_hash = conta.senha_hash if conta else _HASH_FALSO
+    # O scrypt leva dezenas de ms: numa thread, para não travar os outros pedidos
+    senha_ok = await asyncio.to_thread(verificar_senha, dados.senha, senha_hash)
     if not conta or not senha_ok:
         raise HTTPException(status_code=401, detail="E-mail ou senha incorretos.")
     return _sessao(conta)
@@ -83,9 +91,9 @@ async def quem_sou_eu(conta: Conta = Depends(conta_atual)):
     return UsuarioResponse(id=conta.id, nome=conta.nome, email=conta.email)
 
 
-def _conferir_senha(conta: Conta, senha: str) -> None:
+async def _conferir_senha(conta: Conta, senha: str) -> None:
     # 400 e não 401: o app trata 401 como sessão vencida e sairia da conta por um erro de digitação
-    if not verificar_senha(senha, conta.senha_hash):
+    if not await asyncio.to_thread(verificar_senha, senha, conta.senha_hash):
         raise HTTPException(status_code=400, detail="Senha atual incorreta.")
 
 
@@ -100,18 +108,20 @@ async def atualizar_conta(
     return UsuarioResponse(id=conta.id, nome=conta.nome, email=conta.email)
 
 
-@router.post("/senha", status_code=204)
+@router.post("/senha", response_model=SessaoResponse)
 async def trocar_senha(
     dados: TrocarSenhaRequest,
     request: Request,
     conta: Conta = Depends(conta_atual),
     db: AsyncSession = Depends(get_db),
 ):
-    limite_auth(request)
-    _conferir_senha(conta, dados.senha_atual)
-    conta.senha_hash = gerar_hash_senha(dados.nova_senha)
+    limite_auth(request, chave=f"conta:{conta.id}")
+    await _conferir_senha(conta, dados.senha_atual)
+    conta.senha_hash = await asyncio.to_thread(gerar_hash_senha, dados.nova_senha)
+    # Derruba as sessões abertas em outros aparelhos; este recebe um token novo
+    conta.sessao_versao = (conta.sessao_versao or 0) + 1
     await db.commit()
-    return Response(status_code=204)
+    return _sessao(conta)
 
 
 @router.delete("/conta", status_code=204)
@@ -122,8 +132,8 @@ async def excluir_conta(
     db: AsyncSession = Depends(get_db),
 ):
     """Apaga a conta e tudo que pertence a ela (perfil, treinos e dias de treino)."""
-    limite_auth(request)
-    _conferir_senha(conta, dados.senha)
+    limite_auth(request, chave=f"conta:{conta.id}")
+    await _conferir_senha(conta, dados.senha)
     treinos = select(Workout.id).where(Workout.user_id == conta.id)
     await db.execute(delete(WorkoutDay).where(WorkoutDay.workout_id.in_(treinos)))
     await db.execute(delete(Workout).where(Workout.user_id == conta.id))
